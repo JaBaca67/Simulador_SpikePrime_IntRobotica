@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ORBITAL STUDIO · Simulador Python 3</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="js/scenarios.js"></script>
+  <script defer src="js/simulator-core.js"></script>
+  <script defer src="js/python-engine.js"></script>
+  <script defer src="js/physics.js"></script>
+  <script defer src="js/renderer.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge" aria-hidden="true">ORB·04</div>
+      <h1 class="brand-title">ORBITAL STUDIO</h1>
+    </div>
+
+    <nav class="scenario-tabs" aria-label="Escenarios de simulación">
+      <button type="button" class="sc-tab is-active" data-scenario="oficial">Oficial 5×5</button>
+      <button type="button" class="sc-tab" data-scenario="escombros">Escombros 6×6</button>
+      <button type="button" class="sc-tab" data-scenario="modular">Modular 7×7</button>
+      <button type="button" class="sc-tab" data-scenario="personalizado">Personalizado</button>
+    </nav>
+
+    <div class="topbar-right">
+      <div class="mode-switch" role="group" aria-label="Modo del intérprete Python">
+        <button type="button" id="mode-lab-btn" class="mode-btn is-active" data-mode="laboratorio">
+          Python 3 Real
+        </button>
+        <button type="button" id="mode-oficial-btn" class="mode-btn" data-mode="oficial">
+          Rúbrica AST
+        </button>
+      </div>
+
+      <button type="button" id="fullscreen-btn" class="btn-fullscreen" title="Modo Videojuego / Pantalla Completa">
+        ⛶ Pantalla Completa
+      </button>
+    </div>
+  </header>
+
+  <main class="workbench">
+    <!-- LEFT PANE: Telemetry HUD + Physics Canvas + Teleoperation / Map Editor -->
+    <section class="pane pane-left" aria-label="Cabina de simulación 2D">
+      <!-- Floating Game Mode Top Controls (shown only in Fullscreen Game Mode) -->
+      <div id="game-hud-bar" class="game-hud-bar" hidden>
+        <div class="game-hud-group">
+          <select id="game-scenario-select" aria-label="Cambiar mapa en pantalla completa">
+            <option value="oficial">Oficial 5×5</option>
+            <option value="escombros">Escombros 6×6</option>
+            <option value="modular">Modular 7×7</option>
+            <option value="personalizado">Personalizado</option>
+          </select>
+          <button type="button" id="game-mode-btn" class="btn-chip" title="Alternar entre Python 3 Real y Rúbrica AST">
+            Python 3 Real
+          </button>
+        </div>
+
+        <div class="game-hud-group">
+          <button type="button" id="game-run-btn" class="btn-primary btn-sm">▶ Ejecutar</button>
+          <button type="button" id="game-step-btn" class="btn-secondary btn-sm">⏭ Paso</button>
+          <button type="button" id="game-reset-btn" class="btn-ghost btn-sm">↺ Reiniciar</button>
+          <button type="button" id="game-manual-btn" class="btn-chip" aria-pressed="false">🎮 WASD</button>
+          <button type="button" id="game-code-btn" class="btn-chip" aria-pressed="false">📝 Código</button>
+          <button type="button" id="exit-fullscreen-btn" class="btn-chip">✕ Salir</button>
+        </div>
+      </div>
+
+      <div class="hud-strip">
+        <div class="hud-cell">
+          <span class="hud-k">POSICIÓN</span>
+          <strong id="tele-pos" class="hud-v mono">(1, 1)</strong>
+        </div>
+        <div class="hud-cell hud-energy">
+          <div class="hud-energy-top">
+            <span class="hud-k">ENERGÍA</span>
+            <strong id="tele-energy-text" class="hud-v mono">8 / 8</strong>
+          </div>
+          <div id="tele-energy-bar" class="energy-bar" aria-hidden="true"></div>
+        </div>
+        <div class="hud-cell">
+          <span class="hud-k">MÓDULO</span>
+          <strong id="tele-module" class="hud-v" data-state="disponible">disponible</strong>
+        </div>
+        <div class="hud-cell">
+          <span class="hud-k">GARRA</span>
+          <strong id="tele-claw" class="hud-v mono">abierta</strong>
+        </div>
+        <div class="hud-cell">
+          <span class="hud-k">FÍSICA 2D</span>
+          <strong id="tele-physics" class="hud-v mono">0.0 u/s · 1.8 kg</strong>
+        </div>
+      </div>
+
+      <div class="canvas-viewport">
+        <canvas id="arena-canvas" aria-label="Pista de simulación espacial 2D"></canvas>
+      </div>
+
+      <!-- Floating Game Mode Mission Status Toast -->
+      <div id="game-toast" class="game-toast is-idle" hidden aria-live="polite">
+        <strong id="game-toast-title">Sistema listo</strong>
+        <span id="game-toast-detail"></span>
+      </div>
+
+      <div class="stage-bar">
+        <div class="stage-controls">
+          <label class="speed-control">
+            <span>Vel.</span>
+            <select id="speed-select" aria-label="Velocidad de simulación">
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="99">Instant</option>
+            </select>
+          </label>
+          <button type="button" id="manual-toggle-btn" class="btn-chip" aria-pressed="false">
+            Control Manual (WASD)
+          </button>
+        </div>
+
+        <div class="legend-strip" aria-label="Leyenda del tablero">
+          <span><i class="dot dot-rover"></i>Rover</span>
+          <span><i class="dot dot-module"></i>Módulo</span>
+          <span><i class="dot dot-delivery"></i>Ensamblaje</span>
+          <span><i class="dot dot-obstacle"></i>Obstáculo</span>
+        </div>
+      </div>
+
+      <!-- Manual Physics Teleoperation Bar -->
+      <div id="manual-bar" class="sub-bar" hidden>
+        <div class="manual-pad">
+          <span class="sub-title">TELEOPERACIÓN:</span>
+          <button type="button" class="pad-btn" data-key="up" title="Acelerar adelante (W / ↑)">▲ W</button>
+          <button type="button" class="pad-btn" data-key="left" title="Girar izquierda (A / ←)">◀ A</button>
+          <button type="button" class="pad-btn" data-key="down" title="Reversa (S / ↓)">▼ S</button>
+          <button type="button" class="pad-btn" data-key="right" title="Girar derecha (D / →)">▶ D</button>
+        </div>
+        <div class="manual-claw">
+          <button type="button" id="manual-grab-btn" class="btn-chip-accent">Garra: Recoger / Entregar (Espacio)</button>
+          <button type="button" id="manual-claw-toggle" class="btn-chip">Abrir / Cerrar</button>
+        </div>
+      </div>
+
+      <!-- Custom Scenario Builder Bar -->
+      <div id="map-editor-bar" class="sub-bar" hidden>
+        <div class="editor-tools" role="group" aria-label="Herramientas de edición de mapa">
+          <span class="sub-title">CONSTRUCTOR:</span>
+          <button type="button" class="tool-btn is-active" data-tool="obstacle">Obstáculo</button>
+          <button type="button" class="tool-btn" data-tool="start">Inicio</button>
+          <button type="button" class="tool-btn" data-tool="module">Módulo</button>
+          <button type="button" class="tool-btn" data-tool="delivery">Entrega</button>
+          <button type="button" id="random-map-btn" class="btn-chip">Aleatorio</button>
+        </div>
+        <label class="energy-input-wrap">
+          <span>Energía</span>
+          <input type="number" id="custom-energy-input" min="1" max="40" value="10">
+        </label>
+      </div>
+    </section>
+
+    <!-- RIGHT PANE: Python 3 IDE + Snippets + Console / Log / Official Suite Tabs -->
+    <section id="ide-pane" class="pane pane-right" aria-label="IDE Python 3 y diagnósticos">
+      <div class="ide-header">
+        <div class="ide-title-group">
+          <span class="file-pill mono">mision.py</span>
+          <button type="button" id="close-drawer-btn" class="btn-chip drawer-close-btn" hidden>✕ Ocultar</button>
+        </div>
+
+        <div class="preset-group">
+          <select id="preset-select" aria-label="Seleccionar plantilla o caso de prueba">
+            <optgroup label="Python 3 Real (spike_orbital)">
+              <option value="lab_oop" selected>Python 1. Rover OOP (Oficial 5×5)</option>
+              <option value="lab_bfs">Python 2. Piloto autónomo BFS (6×6)</option>
+              <option value="lab_bucle">Python 3. Funciones y bucles (5×5)</option>
+              <option value="lab_sensor">Python 4. Evasión sensores (6×6)</option>
+              <option value="lab_garra">Python 5. Garra y modular (7×7)</option>
+            </optgroup>
+            <optgroup label="Casos Oficiales · Challenge #4 (AST)">
+              <option value="exito">1. Entrega exitosa</option>
+              <option value="obstaculo">2. Choque con obstáculo</option>
+              <option value="limite">3. Salida del mapa</option>
+              <option value="carga">4. Entrega sin carga</option>
+              <option value="energia">5. Energía agotada</option>
+              <option value="codigo">6. Instrucción desconocida</option>
+              <option value="incompleta">7. Misión incompleta</option>
+            </optgroup>
+          </select>
+          <button type="button" id="load-preset-btn" class="btn-secondary">Cargar</button>
+        </div>
+      </div>
+
+      <div id="snippet-bar" class="snippet-bar" aria-label="Insertar bloques de código Python">
+        <span class="snippet-label">Insertar:</span>
+        <button type="button" class="snip-btn" data-snip="oop">Rover()</button>
+        <button type="button" class="snip-btn" data-snip="for">for range</button>
+        <button type="button" class="snip-btn" data-snip="sensor">if obstáculo</button>
+        <button type="button" class="snip-btn" data-snip="claw">garra.recoger()</button>
+        <button type="button" id="clear-code-btn" class="snip-btn snip-clear">Limpiar</button>
+      </div>
+
+      <!-- Code Editor with Real Python Syntax Highlighting -->
+      <div class="editor-container">
+        <div id="editor-gutter" class="editor-gutter" aria-hidden="true"></div>
+        <div class="editor-stage">
+          <div id="editor-highlights" class="editor-highlights" aria-hidden="true"></div>
+          <textarea
+            id="code-editor"
+            class="code-editor"
+            spellcheck="false"
+            autocapitalize="off"
+            autocomplete="off"
+            aria-label="Editor de código Python 3"
+          ></textarea>
+        </div>
+      </div>
+
+      <div class="ide-actions">
+        <div class="run-group">
+          <button type="button" id="run-btn" class="btn-primary">▶ Ejecutar</button>
+          <button type="button" id="step-btn" class="btn-secondary">⏭ Paso</button>
+          <button type="button" id="reset-btn" class="btn-ghost">↺ Reiniciar</button>
+        </div>
+        <button type="button" id="api-toggle-btn" class="btn-ghost btn-sm" aria-expanded="false">Referencia API</button>
+      </div>
+
+      <!-- Bottom Integrated Dock with 3 Tabs -->
+      <div class="dock">
+        <div class="dock-tabs" role="tablist" aria-label="Paneles de salida">
+          <button type="button" class="dock-tab is-active" data-tab="consola" role="tab" aria-selected="true">
+            Consola &amp; Estado
+          </button>
+          <button type="button" class="dock-tab" data-tab="bitacora" role="tab" aria-selected="false">
+            Bitácora (<span id="log-count">0</span>)
+          </button>
+          <button type="button" class="dock-tab" data-tab="rubrica" role="tab" aria-selected="false">
+            Pruebas Challenge #4
+          </button>
+        </div>
+
+        <!-- Tab 1: Console & Mission Outcome -->
+        <div id="tab-consola" class="dock-panel is-active" role="tabpanel">
+          <div id="outcome-banner" class="outcome-banner is-idle" aria-live="polite">
+            <div class="outcome-text">
+              <strong id="outcome-title">Sistema listo</strong>
+              <p id="outcome-detail">Escribe código Python real o carga una plantilla para iniciar.</p>
+            </div>
+            <div id="expected-box" class="expected-box" hidden>
+              <span class="expected-tag">Esperado:</span>
+              <span id="expected-text"></span>
+            </div>
+          </div>
+
+          <div id="lab-stdout-box" class="stdout-panel" hidden>
+            <div class="stdout-header">Salida Python (<code>stdout</code>)</div>
+            <pre id="lab-stdout-pre"></pre>
+          </div>
+
+          <div id="api-quick" class="api-quick" hidden>
+            <div id="api-reference"></div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Step Log + Text Map -->
+        <div id="tab-bitacora" class="dock-panel" role="tabpanel" hidden>
+          <div class="bitacora-split">
+            <div class="log-scroll">
+              <table class="log-table">
+                <thead>
+                  <tr>
+                    <th>Lín</th>
+                    <th>Acción</th>
+                    <th>Resultado</th>
+                    <th>Pos</th>
+                    <th>⚡</th>
+                  </tr>
+                </thead>
+                <tbody id="log-tbody">
+                  <tr><td colspan="5" class="empty-cell">Sin acciones ejecutadas aún.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <pre id="text-map-pre" class="text-map-pre"></pre>
+          </div>
+        </div>
+
+        <!-- Tab 3: Interactive 6+1 Official Rubric Suite -->
+        <div id="tab-rubrica" class="dock-panel" role="tabpanel" hidden>
+          <div class="suite-bar">
+            <span>Evaluación oficial con <code>ast.parse()</code></span>
+            <button type="button" id="run-suite-btn" class="btn-primary btn-sm">▶ Ejecutar los 7 casos</button>
+          </div>
+          <div id="suite-list" class="suite-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
