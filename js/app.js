@@ -10,10 +10,11 @@
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const SNIPPETS = {
-    oop: 'from spike_orbital import Rover\n\nrover = Rover()\nrover.avanzar(2)\nrover.garra.recoger()\n',
+    mover: 'mover("este")\n',
     for: 'for paso in range(2):\n    mover("este")\n',
     sensor: 'if hay_obstaculo("sur"):\n    print("Obstáculo detectado")\nelse:\n    mover("sur")\n',
-    claw: 'rover.garra.abrir()\nrover.garra.recoger()\n'
+    func: 'def avanzar_pasos(direccion, cantidad):\n    for _ in range(cantidad):\n        if hay_obstaculo(direccion):\n            print("Bloqueado al", direccion)\n            return False\n        mover(direccion)\n    return True\n',
+    claw: 'abrir_garra()\nrecoger()\n# ...navega hacia la zona de ensamblaje...\nentregar()\n'
   };
 
   const appState = {
@@ -70,6 +71,7 @@
     presetSelect: document.getElementById('preset-select'),
     loadPresetBtn: document.getElementById('load-preset-btn'),
     snippetBar: document.getElementById('snippet-bar'),
+    loadBasicBtn: document.getElementById('load-basic-btn'),
     clearCodeBtn: document.getElementById('clear-code-btn'),
     editorGutter: document.getElementById('editor-gutter'),
     editorHighlights: document.getElementById('editor-highlights'),
@@ -849,6 +851,11 @@
     appState.activeLine = null;
     appState.errorLine = null;
     renderEditorOverlay();
+    el.codeEditor.focus();
+  });
+
+  el.loadBasicBtn.addEventListener('click', () => {
+    loadPresetById('lab_basica');
     el.codeEditor.focus();
   });
 

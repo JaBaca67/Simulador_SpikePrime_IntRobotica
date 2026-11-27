@@ -178,6 +178,24 @@
 
   const LAB_EXAMPLES = [
     {
+      id: 'lab_basica',
+      label: 'Python 0. Plantilla básica (Inicio libre)',
+      mode: 'laboratorio',
+      scenarioId: 'oficial',
+      expectedStatus: 'incompleta',
+      code: [
+        '# Modo Libre · Python 3 Real (Plantilla básica)',
+        'from spike_orbital import Rover',
+        '',
+        'rover = Rover()',
+        'print("Inicio:", rover.sensores.posicion(), "| Energía:", rover.sensores.energia())',
+        '',
+        '# Escribe aquí tu código (o inserta ayudas arriba):',
+        'rover.avanzar(1)'
+      ].join('\n'),
+      expected: 'Plantilla básica para empezar a programar libremente en Python 3.'
+    },
+    {
       id: 'lab_oop',
       label: 'Python 1. Rover orientado a objetos (Oficial 5×5)',
       mode: 'laboratorio',

@@ -503,6 +503,11 @@ input[type="number"] {
   color: var(--text-1);
 }
 
+.snip-accent {
+  border-color: rgba(255, 90, 31, 0.5);
+  color: var(--accent);
+}
+
 .snip-clear {
   margin-left: auto;
 }

@@ -188,13 +188,18 @@ console.log('\n=== Verificando reglas estrictas de ast.parse y casos borde ===')
 }
 console.log('PASS Reglas estrictas AST y paridad respaldo JS');
 
-console.log('\n=== Verificando los 3 ejemplos de Modo Laboratorio (Python nativo) ===');
+console.log('\n=== Verificando los ejemplos de Modo Libre / Laboratorio (Python nativo) ===');
 for (const ex of LAB_EXAMPLES) {
   const sc = SCENARIOS[ex.scenarioId];
   const res = runPythonLab(ex.code, sc);
   assert.equal(res.ok, true, `Lab ok para ${ex.id}`);
-  assert.equal(res.finalState.missionStatus, 'completada', `Lab completada para ${ex.id}`);
-  assert.equal(res.finalState.moduleState, 'entregado', `Lab entregado para ${ex.id}`);
+  if (ex.expectedStatus === 'incompleta') {
+    const summary = Core.buildOutcomeSummary(res.finalState);
+    assert.equal(summary.summaryTitle, 'Misión incompleta', `Lab incompleta para ${ex.id}`);
+  } else {
+    assert.equal(res.finalState.missionStatus, 'completada', `Lab completada para ${ex.id}`);
+    assert.equal(res.finalState.moduleState, 'entregado', `Lab entregado para ${ex.id}`);
+  }
   console.log(`PASS ${ex.label} -> (${res.finalState.row},${res.finalState.col}), energía ${res.finalState.energy}`);
 }
 
