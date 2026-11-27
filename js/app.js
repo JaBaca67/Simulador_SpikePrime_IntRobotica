@@ -10,11 +10,10 @@
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   const SNIPPETS = {
-    mover: 'mover("este")\n',
-    for: 'for paso in range(2):\n    mover("este")\n',
-    sensor: 'if hay_obstaculo("sur"):\n    print("Obstáculo detectado")\nelse:\n    mover("sur")\n',
-    func: 'def avanzar_pasos(direccion, cantidad):\n    for _ in range(cantidad):\n        if hay_obstaculo(direccion):\n            print("Bloqueado al", direccion)\n            return False\n        mover(direccion)\n    return True\n',
-    claw: 'abrir_garra()\nrecoger()\n# ...navega hacia la zona de ensamblaje...\nentregar()\n'
+    move: 'motores.move(20, "cm", speed=50)\n',
+    turn: 'motores.move_tank(180, "degrees", left_speed=40, right_speed=-40)\n',
+    claw: 'garra.run_for_degrees(90, speed=40)   # Cerrar / recoger\n# garra.run_for_degrees(-90, speed=40) # Abrir / entregar\n',
+    sonar: 'while sonar.get_distance_cm() > 22:\n    motores.move(20, "cm", speed=50)\nprint("Obstáculo a:", sonar.get_distance_cm(), "cm")\n'
   };
 
   const appState = {
@@ -118,13 +117,16 @@
   }
 
   const PY_KEYWORDS = new Set([
-    'from', 'import', 'def', 'class', 'for', 'while', 'if', 'elif', 'else',
+    'from', 'import', 'def', 'class', 'async', 'await', 'for', 'while', 'if', 'elif', 'else',
     'return', 'in', 'not', 'and', 'or', 'True', 'False', 'None', 'raise', 'try', 'except'
   ]);
   const ROBOT_API = new Set([
+    'spike', 'PrimeHub', 'MotorPair', 'Motor', 'DistanceSensor', 'ColorSensor',
+    'hub', 'port', 'light_matrix', 'motion_sensor', 'motor', 'motor_pair', 'distance_sensor', 'color_sensor', 'runloop',
+    'move', 'move_tank', 'move_for_degrees', 'move_tank_for_degrees', 'run_for_degrees', 'run_to_position',
+    'get_distance_cm', 'get_yaw_angle', 'reset_yaw_angle', 'get_color',
     'Rover', 'Garra', 'Sensores', 'spike_orbital', 'mover', 'avanzar', 'girar_derecha',
-    'girar_izquierda', 'recoger', 'entregar', 'abrir_garra', 'cerrar_garra',
-    'posicion', 'energia', 'estado_modulo', 'estado_garra', 'hay_obstaculo', 'distancia', 'mapa'
+    'girar_izquierda', 'recoger', 'entregar', 'abrir_garra', 'cerrar_garra'
   ]);
   const PY_BUILTINS = new Set(['print', 'range', 'len', 'int', 'str', 'list', 'dict', 'set', 'deque']);
 
@@ -204,9 +206,9 @@
       el.snippetBar.hidden = false;
       el.gameModeBtn.textContent = 'Python 3 Real';
       el.apiReference.innerHTML =
-        '<strong>API Python 3:</strong> <code>from spike_orbital import Rover</code> (<code>rover.avanzar(n)</code>, <code>rover.girar_derecha()</code>, ' +
-        '<code>rover.garra.recoger()</code>, <code>rover.garra.entregar()</code>, <code>rover.sensores.distancia()</code>, <code>rover.sensores.mapa()</code>) ' +
-        'o <code>mover(dir)</code>, <code>recoger()</code>, <code>entregar()</code>, <code>abrir_garra()</code>, <code>cerrar_garra()</code>.';
+        '<strong>SPIKE Prime Clásico:</strong> <code>from spike import PrimeHub, MotorPair, Motor, DistanceSensor, ColorSensor</code> · ' +
+        '<code>motores.move(20, "cm")</code>, <code>motores.move_tank(180, "degrees", left_speed=40, right_speed=-40)</code>, <code>garra.run_for_degrees(90)</code>, <code>sonar.get_distance_cm()</code>.<br>' +
+        '<strong>SPIKE App 3:</strong> <code>from hub import port, light_matrix, motion_sensor</code> + <code>import motor, motor_pair, distance_sensor, runloop</code>.';
     }
   }
 
@@ -517,14 +519,14 @@
     appState.simState.energy = step.energyAfter;
     appState.simState.moduleState = step.moduleAfter;
     appState.simState.clawState = step.clawAfter;
-    if (step.ok && step.fn === 'mover') {
+    if (step.ok && (step.fn === 'mover' || step.fn === 'spike_drive')) {
       appState.simState.visited.push([step.toPos[0], step.toPos[1]]);
     }
     if (!step.ok) {
       appState.simState.missionStatus = 'error';
       appState.simState.errorLine = step.line;
       appState.simState.errorDetail = step.reason;
-    } else if (step.fn === 'entregar') {
+    } else if (step.fn === 'entregar' || step.moduleAfter === 'entregado') {
       appState.simState.missionStatus = 'completada';
     }
     appState.simState.log.push(step);
@@ -1021,7 +1023,7 @@
       ts / 1000,
       Boolean(appState.scenario.customizable)
     );
-    el.telePhysics.textContent = `${physics.rover.speed.toFixed(1)} u/s · ${physics.rover.mass.toFixed(1)} kg`;
+    el.telePhysics.textContent = `${Math.round(physics.sonarCm)} cm · ${physics.rover.speed.toFixed(1)} u/s`;
     requestAnimationFrame(frameLoop);
   }
   requestAnimationFrame(frameLoop);

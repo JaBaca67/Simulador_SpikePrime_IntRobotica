@@ -17,9 +17,9 @@ function runPythonValidator(code) {
 }
 
 function runPythonLab(code, scenario) {
-  const script = `${PyEngine.PYTHON_LAB_RUNNER_CODE}\nimport sys\npayload = sys.stdin.read()\nprint(ejecutar_codigo_laboratorio(payload, ${JSON.stringify(JSON.stringify(scenario))}))`;
-  const stdout = execFileSync('python', ['-c', script], {
-    input: code,
+  const script = `${PyEngine.PYTHON_LAB_RUNNER_CODE}\nprint(ejecutar_codigo_laboratorio(${JSON.stringify(code)}, ${JSON.stringify(JSON.stringify(scenario))}))`;
+  const stdout = execFileSync('python', ['-'], {
+    input: script,
     encoding: 'utf8'
   });
   return JSON.parse(stdout.trim());
@@ -188,17 +188,17 @@ console.log('\n=== Verificando reglas estrictas de ast.parse y casos borde ===')
 }
 console.log('PASS Reglas estrictas AST y paridad respaldo JS');
 
-console.log('\n=== Verificando los ejemplos de Modo Libre / Laboratorio (Python nativo) ===');
+console.log('\n=== Verificando los programas reales de SPIKE Prime (Hub + Motores + Sensores) ===');
 for (const ex of LAB_EXAMPLES) {
   const sc = SCENARIOS[ex.scenarioId];
   const res = runPythonLab(ex.code, sc);
-  assert.equal(res.ok, true, `Lab ok para ${ex.id}`);
+  assert.equal(res.ok, true, `SPIKE ok para ${ex.id}`);
   if (ex.expectedStatus === 'incompleta') {
     const summary = Core.buildOutcomeSummary(res.finalState);
-    assert.equal(summary.summaryTitle, 'Misión incompleta', `Lab incompleta para ${ex.id}`);
+    assert.equal(summary.summaryTitle, 'Misión incompleta', `SPIKE incompleta para ${ex.id}`);
   } else {
-    assert.equal(res.finalState.missionStatus, 'completada', `Lab completada para ${ex.id}`);
-    assert.equal(res.finalState.moduleState, 'entregado', `Lab entregado para ${ex.id}`);
+    assert.equal(res.finalState.missionStatus, 'completada', `SPIKE completada para ${ex.id}: ${res.finalState.errorDetail}`);
+    assert.equal(res.finalState.moduleState, 'entregado', `SPIKE entregado para ${ex.id}`);
   }
   console.log(`PASS ${ex.label} -> (${res.finalState.row},${res.finalState.col}), energía ${res.finalState.energy}`);
 }

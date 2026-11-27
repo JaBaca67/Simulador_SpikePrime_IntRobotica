@@ -25,6 +25,8 @@
       this.modulePosVisual = { x: scenario.modulePos[1], y: scenario.modulePos[0] };
       this.moduleState = initialState.moduleState;
       this.visited = [[initialState.row, initialState.col]];
+      this.sonarCm = 0;
+      this.gyroDeg = 0;
       this.rover = {
         x: initialState.col,
         y: initialState.row,
@@ -49,6 +51,30 @@
       };
       this.activeAnim = null;
       this.manualCollisionCooldown = 0;
+      this.sonarCm = this.computeSonarCm();
+    }
+
+    computeSonarCm() {
+      const sc = this.scenario;
+      const dx = Math.cos(this.rover.angle);
+      const dy = Math.sin(this.rover.angle);
+      const stepCells = 0.04;
+      const maxCells = Math.max(sc.rows, sc.cols) * 1.5;
+
+      for (let t = 0.25; t <= maxCells; t += stepCells) {
+        const px = this.rover.x + dx * t;
+        const py = this.rover.y + dy * t;
+        if (px < 0.5 || px > sc.cols + 0.5 || py < 0.5 || py > sc.rows + 0.5) {
+          return Math.max(0, Math.round((t - 0.25) * 20));
+        }
+        const cr = Math.round(py);
+        const cc = Math.round(px);
+        const hitObs = sc.obstacles.some(([or, oc]) => or === cr && oc === cc && Math.abs(px - cc) <= 0.46 && Math.abs(py - cr) <= 0.46);
+        if (hitObs) {
+          return Math.max(0, Math.round((t - 0.25) * 20));
+        }
+      }
+      return Math.round(maxCells * 20);
     }
 
     reset(scenario, state) {
@@ -77,6 +103,8 @@
       this.rover.mass = state.moduleState === 'a bordo' ? 2.9 : 1.8;
       this.moduleState = state.moduleState;
       this.visited = state.visited.map((p) => [p[0], p[1]]);
+      this.gyroDeg = Math.round((this.rover.angle * 180) / Math.PI);
+      this.sonarCm = this.computeSonarCm();
 
       if (state.moduleState === 'disponible') {
         this.modulePosVisual = { x: this.scenario.modulePos[1], y: this.scenario.modulePos[0] };
@@ -87,8 +115,8 @@
       }
 
       if (state.clawState === 'sujetando') {
-        this.claw.extension = 0.4;
-        this.claw.targetExtension = 0.4;
+        this.claw.extension = 0.38;
+        this.claw.targetExtension = 0.38;
         this.claw.jawOpen = 0.28;
         this.claw.targetJawOpen = 0.28;
       } else if (state.clawState === 'cerrada') {
@@ -125,26 +153,22 @@
     stepPhysics(dt) {
       const clampedDt = Math.min(dt, 0.05);
 
-      if (this.manualCollisionCooldown > 0) {
-        this.manualCollisionCooldown = Math.max(0, this.manualCollisionCooldown - clampedDt);
-      }
-
-      // Rotational spring-damper toward target heading when not manually driven
-      if (!this.activeAnim || !this.activeAnim.isManual) {
+      if (!this.activeAnim || (!this.activeAnim.isManual && !this.activeAnim.hasDirectAngle)) {
         const angleDiff = normalizeAngleDiff(this.rover.targetAngle, this.rover.angle);
         this.rover.angle += angleDiff * Math.min(1, clampedDt * 14);
       }
 
-      // Spring-damper actuator physics for articulated claw
-      const k = 95;
-      const c = 15;
-      const extAcc = (this.claw.targetExtension - this.claw.extension) * k - this.claw.extVel * c;
-      this.claw.extVel += extAcc * clampedDt;
-      this.claw.extension = Math.max(0, Math.min(1.15, this.claw.extension + this.claw.extVel * clampedDt));
+      if (!this.activeAnim || !this.activeAnim.hasDirectClaw) {
+        const k = 95;
+        const c = 15;
+        const extAcc = (this.claw.targetExtension - this.claw.extension) * k - this.claw.extVel * c;
+        this.claw.extVel += extAcc * clampedDt;
+        this.claw.extension = Math.max(0, Math.min(1.15, this.claw.extension + this.claw.extVel * clampedDt));
 
-      const jawAcc = (this.claw.targetJawOpen - this.claw.jawOpen) * k - this.claw.jawVel * c;
-      this.claw.jawVel += jawAcc * clampedDt;
-      this.claw.jawOpen = Math.max(0, Math.min(1.1, this.claw.jawOpen + this.claw.jawVel * clampedDt));
+        const jawAcc = (this.claw.targetJawOpen - this.claw.jawOpen) * k - this.claw.jawVel * c;
+        this.claw.jawVel += jawAcc * clampedDt;
+        this.claw.jawOpen = Math.max(0, Math.min(1.1, this.claw.jawOpen + this.claw.jawVel * clampedDt));
+      }
 
       if (this.activeAnim && this.activeAnim.update) {
         this.activeAnim.update(clampedDt);
@@ -152,7 +176,9 @@
 
       const instSpeed = Math.hypot(this.rover.vx, this.rover.vy);
       this.rover.speed = instSpeed;
-      this.rover.wheelPhase += instSpeed * clampedDt * 10;
+      if (!this.activeAnim || !this.activeAnim.hasDirectWheel) {
+        this.rover.wheelPhase += instSpeed * clampedDt * 10;
+      }
 
       if (this.moduleState === 'a bordo') {
         const offset = 0.28 + this.claw.extension * 0.24;
@@ -182,10 +208,6 @@
       }
     }
 
-    /**
-     * Real-time 2D rigid-body step for interactive manual teleoperation (WASD / Arrows).
-     * Resolves circle-vs-cell collisions against obstacles and station bounds.
-     */
     stepManualDrive(dt, controls, simState, onCellChange, onCollision) {
       const clampedDt = Math.min(dt, 0.05);
       const sc = this.scenario;
@@ -193,14 +215,12 @@
       const forwardInput = (controls.up ? 1 : 0) - (controls.down ? 1 : 0);
       const turnInput = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
 
-      // Angular acceleration & damping
       const turnTorque = turnInput * 10.5;
       this.rover.angularVel += turnTorque * clampedDt;
       this.rover.angularVel *= Math.pow(0.015, clampedDt);
       this.rover.angle += this.rover.angularVel * clampedDt;
       this.rover.targetAngle = this.rover.angle;
 
-      // Forward thrust inversely proportional to rover mass (heavier when carrying module)
       const thrustMag = simState.energy > 0 ? (forwardInput * 11.5) / this.rover.mass : 0;
       const fx = Math.cos(this.rover.angle) * thrustMag;
       const fy = Math.sin(this.rover.angle) * thrustMag;
@@ -209,7 +229,6 @@
       this.rover.vy += fy * clampedDt;
       this.rover.acceleration = Math.abs(thrustMag);
 
-      // Anisotropic wheel grip + surface friction
       const cosA = Math.cos(this.rover.angle);
       const sinA = Math.sin(this.rover.angle);
       const fwdVel = this.rover.vx * cosA + this.rover.vy * sinA;
@@ -222,7 +241,6 @@
       this.rover.x += this.rover.vx * clampedDt;
       this.rover.y += this.rover.vy * clampedDt;
 
-      // Boundary collision (cells span [0.5 .. cols + 0.5] and [0.5 .. rows + 0.5])
       const r = this.rover.radius;
       const minX = 0.5 + r;
       const maxX = sc.cols + 0.5 - r;
@@ -249,7 +267,6 @@
         hitSomething = { type: 'wall', targetRow: sc.rows + 1, targetCol: Math.round(this.rover.x) };
       }
 
-      // Circle vs Obstacle AABB collision resolution
       for (const [obsR, obsC] of sc.obstacles) {
         const boxMinX = obsC - 0.46;
         const boxMaxX = obsC + 0.46;
@@ -288,6 +305,9 @@
         if (onCollision) onCollision(hitSomething);
       }
 
+      this.sonarCm = this.computeSonarCm();
+      this.gyroDeg = Math.round((this.rover.angle * 180) / Math.PI);
+
       const curRow = Math.max(1, Math.min(sc.rows, Math.round(this.rover.y)));
       const curCol = Math.max(1, Math.min(sc.cols, Math.round(this.rover.x)));
       if ((curRow !== simState.row || curCol !== simState.col) && onCellChange) {
@@ -296,6 +316,23 @@
     }
 
     animateStep(stepRecord, speedMultiplier, reducedMotion) {
+      // Continuous SPIKE Prime differential-drive trajectory frames
+      if (Array.isArray(stepRecord.frames) && stepRecord.frames.length > 0) {
+        if (reducedMotion || speedMultiplier >= 99) {
+          const last = stepRecord.frames[stepRecord.frames.length - 1];
+          this._applyFrame(last);
+          if (stepRecord.collision) {
+            this.impactCell = [stepRecord.collision.targetRow, stepRecord.collision.targetCol];
+            this.impactAlpha = 1;
+          }
+          this.visited.push([stepRecord.toPos[0], stepRecord.toPos[1]]);
+          this.rover.vx = 0;
+          this.rover.vy = 0;
+          return Promise.resolve();
+        }
+        return this._playTrajectoryFrames(stepRecord, speedMultiplier || 1);
+      }
+
       if (reducedMotion || speedMultiplier >= 99) {
         if (stepRecord.collision) {
           this.impactCell = [stepRecord.collision.targetRow, stepRecord.collision.targetCol];
@@ -333,41 +370,112 @@
       if (stepRecord.fn === 'mover') {
         const targetHeading = stepRecord.arg || stepRecord.headingAfter;
         this.rover.targetAngle = DIR_ANGLES[targetHeading] ?? this.rover.angle;
-
-        if (stepRecord.ok) {
-          return this._animateMove(stepRecord, spd);
-        }
-        if (stepRecord.collision) {
-          return this._animateCollision(stepRecord, spd);
-        }
+        if (stepRecord.ok) return this._animateMove(stepRecord, spd);
+        if (stepRecord.collision) return this._animateCollision(stepRecord, spd);
         return Promise.resolve();
       }
 
-      if (stepRecord.fn === 'recoger') {
-        return this._animatePickUp(stepRecord, spd);
-      }
-
-      if (stepRecord.fn === 'entregar') {
-        return this._animateDeliver(stepRecord, spd);
-      }
+      if (stepRecord.fn === 'recoger') return this._animatePickUp(stepRecord, spd);
+      if (stepRecord.fn === 'entregar') return this._animateDeliver(stepRecord, spd);
 
       if (stepRecord.fn === 'abrir_garra') {
         this.claw.targetExtension = 0.45;
         this.claw.targetJawOpen = 1.0;
-        return this._waitDuration(0.32 / spd, () => {
-          this.claw.targetExtension = 0.08;
-        });
+        return this._waitDuration(0.32 / spd, () => { this.claw.targetExtension = 0.08; });
       }
 
       if (stepRecord.fn === 'cerrar_garra') {
         this.claw.targetExtension = 0.32;
         this.claw.targetJawOpen = 0.05;
-        return this._waitDuration(0.32 / spd, () => {
-          this.claw.targetExtension = 0.08;
-        });
+        return this._waitDuration(0.32 / spd, () => { this.claw.targetExtension = 0.08; });
       }
 
       return Promise.resolve();
+    }
+
+    _applyFrame(f) {
+      this.rover.x = f.x;
+      this.rover.y = f.y;
+      this.rover.angle = f.angle;
+      this.rover.targetAngle = f.angle;
+      this.rover.vx = f.vx || 0;
+      this.rover.vy = f.vy || 0;
+      this.rover.wheelPhase = f.wheelPhase ?? this.rover.wheelPhase;
+      this.claw.jawOpen = f.jawOpen ?? this.claw.jawOpen;
+      this.claw.targetJawOpen = this.claw.jawOpen;
+      this.claw.extension = f.extension ?? this.claw.extension;
+      this.claw.targetExtension = this.claw.extension;
+      this.moduleState = f.moduleState || this.moduleState;
+      this.modulePosVisual = { x: f.moduleX, y: f.moduleY };
+      this.rover.mass = this.moduleState === 'a bordo' ? 2.9 : 1.8;
+      this.sonarCm = f.sonarCm ?? this.computeSonarCm();
+      this.gyroDeg = f.gyroDeg ?? 0;
+    }
+
+    _playTrajectoryFrames(stepRecord, spd) {
+      return new Promise((resolve) => {
+        const frames = stepRecord.frames;
+        const totalDuration = Math.max(0.18, (frames.length / 30.0) / spd);
+        let elapsed = 0;
+        let lastVisited = this.visited[this.visited.length - 1] || [stepRecord.fromPos[0], stepRecord.fromPos[1]];
+
+        this.activeAnim = {
+          hasDirectAngle: true,
+          hasDirectClaw: true,
+          hasDirectWheel: true,
+          update: (dt) => {
+            elapsed += dt;
+            const progress = Math.min(1, elapsed / totalDuration);
+            const exactIdx = progress * (frames.length - 1);
+            const i0 = Math.floor(exactIdx);
+            const i1 = Math.min(frames.length - 1, i0 + 1);
+            const alpha = exactIdx - i0;
+            const f0 = frames[i0];
+            const f1 = frames[i1];
+
+            const interp = {
+              x: f0.x + (f1.x - f0.x) * alpha,
+              y: f0.y + (f1.y - f0.y) * alpha,
+              angle: f0.angle + normalizeAngleDiff(f1.angle, f0.angle) * alpha,
+              vx: f0.vx + (f1.vx - f0.vx) * alpha,
+              vy: f0.vy + (f1.vy - f0.vy) * alpha,
+              wheelPhase: f0.wheelPhase + (f1.wheelPhase - f0.wheelPhase) * alpha,
+              jawOpen: f0.jawOpen + (f1.jawOpen - f0.jawOpen) * alpha,
+              extension: f0.extension + (f1.extension - f0.extension) * alpha,
+              moduleState: f1.moduleState,
+              moduleX: f0.moduleX + (f1.moduleX - f0.moduleX) * alpha,
+              moduleY: f0.moduleY + (f1.moduleY - f0.moduleY) * alpha,
+              sonarCm: Math.round(f0.sonarCm + (f1.sonarCm - f0.sonarCm) * alpha),
+              gyroDeg: Math.round(f0.gyroDeg + (f1.gyroDeg - f0.gyroDeg) * alpha)
+            };
+
+            this._applyFrame(interp);
+            const cr = Math.max(1, Math.min(this.scenario.rows, Math.round(interp.y)));
+            const cc = Math.max(1, Math.min(this.scenario.cols, Math.round(interp.x)));
+            if (cr !== lastVisited[0] || cc !== lastVisited[1]) {
+              lastVisited = [cr, cc];
+              this.visited.push(lastVisited);
+            }
+
+            if (progress >= 1) {
+              this._applyFrame(frames[frames.length - 1]);
+              this.rover.vx = 0;
+              this.rover.vy = 0;
+              if (stepRecord.collision) {
+                this.impactCell = [stepRecord.collision.targetRow, stepRecord.collision.targetCol];
+                this.impactAlpha = 1;
+                this.spawnImpact(this.rover.x, this.rover.y, '#ef4444');
+              } else if (stepRecord.moduleAfter === 'a bordo' && stepRecord.fn === 'spike_claw') {
+                this.spawnImpact(this.rover.x, this.rover.y, '#fbbf24');
+              } else if (stepRecord.moduleAfter === 'entregado') {
+                this.spawnImpact(this.modulePosVisual.x, this.modulePosVisual.y, '#22c55e');
+              }
+              this.activeAnim = null;
+              resolve();
+            }
+          }
+        };
+      });
     }
 
     _animateMove(stepRecord, spd) {
@@ -399,6 +507,7 @@
               this.rover.vx = 0;
               this.rover.vy = 0;
               this.rover.acceleration = 0;
+              this.sonarCm = this.computeSonarCm();
               this.visited.push([stepRecord.toPos[0], stepRecord.toPos[1]]);
               this.activeAnim = null;
               resolve();
@@ -504,9 +613,7 @@
             }
             if (t > 0.68) {
               this.claw.targetExtension = stepRecord.ok ? 0.4 : 0.08;
-              if (!stepRecord.ok) {
-                this.claw.targetJawOpen = 0.9;
-              }
+              if (!stepRecord.ok) this.claw.targetJawOpen = 0.9;
             }
             if (t >= 1) {
               this.activeAnim = null;
@@ -523,9 +630,8 @@
         let elapsed = 0;
         let released = false;
 
-        if (stepRecord.ok) {
-          this.claw.targetExtension = 0.78;
-        } else {
+        if (stepRecord.ok) this.claw.targetExtension = 0.78;
+        else {
           this.claw.targetExtension = 0.65;
           this.claw.targetJawOpen = 0.9;
         }
@@ -539,10 +645,7 @@
               if (stepRecord.ok) {
                 this.claw.targetJawOpen = 1.0;
                 this.moduleState = 'entregado';
-                this.modulePosVisual = {
-                  x: this.scenario.deliveryPos[1],
-                  y: this.scenario.deliveryPos[0]
-                };
+                this.modulePosVisual = { x: this.scenario.deliveryPos[1], y: this.scenario.deliveryPos[0] };
                 this.rover.mass = 1.8;
                 this.spawnImpact(this.modulePosVisual.x, this.modulePosVisual.y, '#22c55e');
               } else {

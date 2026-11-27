@@ -7,13 +7,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
-  <script defer src="js/scenarios.js"></script>
-  <script defer src="js/simulator-core.js"></script>
-  <script defer src="js/python-engine.js"></script>
-  <script defer src="js/physics.js"></script>
-  <script defer src="js/renderer.js"></script>
-  <script defer src="js/app.js"></script>
+  <link rel="stylesheet" href="styles.css?v=spike1">
+  <script defer src="js/scenarios.js?v=spike1"></script>
+  <script defer src="js/simulator-core.js?v=spike1"></script>
+  <script defer src="js/python-engine.js?v=spike1"></script>
+  <script defer src="js/physics.js?v=spike1"></script>
+  <script defer src="js/renderer.js?v=spike1"></script>
+  <script defer src="js/app.js?v=spike1"></script>
 </head>
 <body>
   <header class="topbar">
@@ -112,8 +112,8 @@
           <strong id="tele-claw" class="hud-v mono">abierta</strong>
         </div>
         <div class="hud-cell">
-          <span class="hud-k">FÍSICA 2D</span>
-          <strong id="tele-physics" class="hud-v mono">0.0 u/s · 1.8 kg</strong>
+          <span class="hud-k">SONAR D · VEL</span>
+          <strong id="tele-physics" class="hud-v mono">85 cm · 0.0 u/s</strong>
         </div>
       </div>
 
@@ -215,13 +215,12 @@
 
         <div class="preset-group">
           <select id="preset-select" aria-label="Seleccionar plantilla o caso de prueba">
-            <optgroup label="Python 3 Real (Modo Libre)">
-              <option value="lab_basica" selected>Python 0. Plantilla básica (Inicio)</option>
-              <option value="lab_oop">Python 1. Rover OOP (Oficial 5×5)</option>
-              <option value="lab_bfs">Python 2. Piloto autónomo BFS (6×6)</option>
-              <option value="lab_bucle">Python 3. Funciones y bucles (5×5)</option>
-              <option value="lab_sensor">Python 4. Evasión sensores (6×6)</option>
-              <option value="lab_garra">Python 5. Garra y modular (7×7)</option>
+            <optgroup label="SPIKE Prime Hub Real (Python 3)">
+              <option value="lab_basica" selected>SPIKE 0. Plantilla básica (Hub real)</option>
+              <option value="spike_mision">SPIKE 1. Misión completa Motores + Garra (5×5)</option>
+              <option value="spike_sonar">SPIKE 2. Navegación con Sonar (Escombros 6×6)</option>
+              <option value="spike_app3">SPIKE 3. API SPIKE App 3 async (5×5)</option>
+              <option value="spike_gyro">SPIKE 4. Giroscopio y Color (Modular 7×7)</option>
             </optgroup>
             <optgroup label="Casos Oficiales · Challenge #4 (AST)">
               <option value="exito">1. Entrega exitosa</option>
@@ -237,14 +236,13 @@
         </div>
       </div>
 
-      <div id="snippet-bar" class="snippet-bar" aria-label="Ayudas de código y funciones predeterminadas">
-        <span class="snippet-label">Ayudas:</span>
-        <button type="button" id="load-basic-btn" class="snip-btn snip-accent" title="Cargar plantilla básica de inicio">Plantilla básica</button>
-        <button type="button" class="snip-btn" data-snip="mover" title="Insertar mover('este')">+ mover()</button>
-        <button type="button" class="snip-btn" data-snip="for" title="Insertar bucle for">+ for</button>
-        <button type="button" class="snip-btn" data-snip="sensor" title="Insertar condicional if con sensor de obstáculo">+ if obstáculo</button>
-        <button type="button" class="snip-btn" data-snip="func" title="Insertar función predeterminada avanzar_pasos()">+ def función</button>
-        <button type="button" class="snip-btn" data-snip="claw" title="Insertar secuencia de garra (abrir, recoger, entregar)">+ garra</button>
+      <div id="snippet-bar" class="snippet-bar" aria-label="Ayudas de código SPIKE Prime">
+        <span class="snippet-label">Ayudas SPIKE:</span>
+        <button type="button" id="load-basic-btn" class="snip-btn snip-accent" title="Restaurar plantilla básica SPIKE Prime">Plantilla básica</button>
+        <button type="button" class="snip-btn" data-snip="move" title="Avanzar 20 cm con MotorPair">+ motores.move()</button>
+        <button type="button" class="snip-btn" data-snip="turn" title="Girar 90 grados con move_tank">+ girar 90°</button>
+        <button type="button" class="snip-btn" data-snip="claw" title="Cerrar/abrir motor C de la garra">+ garra (Motor C)</button>
+        <button type="button" class="snip-btn" data-snip="sonar" title="Bucle while con DistanceSensor">+ while sonar</button>
         <button type="button" id="clear-code-btn" class="snip-btn snip-clear btn-icon">
           <svg class="ui-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
           <span>Limpiar</span>
