@@ -22,6 +22,7 @@
     scenario: Core.cloneScenario(SCENARIOS.oficial),
     simState: Core.createInitialState(SCENARIOS.oficial),
     isRunning: false,
+    manualClawBusy: false,
     stepSession: null,
     activeLine: null,
     errorLine: null,
@@ -100,6 +101,12 @@
   const renderer = new ArenaRenderer(el.canvas);
 
   el.codeEditor.value = LAB_EXAMPLES[0].code;
+
+  function blurActiveButton() {
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON') {
+      document.activeElement.blur();
+    }
+  }
 
   function escapeHtml(str) {
     return String(str)
@@ -281,7 +288,6 @@
       el.expectedBox.hidden = true;
     }
 
-    // Also update Game Mode floating toast
     if (appState.gameMode && !appState.drawerOpen) {
       el.gameToast.hidden = false;
       el.gameToast.className = `game-toast ${typeClass}`;
@@ -294,6 +300,7 @@
 
   function resetSimulation(clearOutcomeBanner = true) {
     appState.isRunning = false;
+    appState.manualClawBusy = false;
     appState.stepSession = null;
     appState.activeLine = null;
     appState.errorLine = null;
@@ -314,6 +321,7 @@
       );
     }
     setControlsDisabled(false);
+    blurActiveButton();
   }
 
   function setControlsDisabled(running) {
@@ -368,7 +376,6 @@
     });
   }
 
-  // Fullscreen / Arcade Game Mode Controls
   function setCodeDrawerOpen(open) {
     appState.drawerOpen = open;
     document.body.classList.toggle('is-drawer-open', open);
@@ -385,6 +392,7 @@
     document.body.classList.add('is-game-mode');
     el.gameHudBar.hidden = false;
     setCodeDrawerOpen(false);
+    blurActiveButton();
     if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
     }
@@ -397,6 +405,7 @@
     setCodeDrawerOpen(false);
     el.gameHudBar.hidden = true;
     el.gameToast.hidden = true;
+    blurActiveButton();
     if (document.fullscreenElement && document.exitFullscreen) {
       document.exitFullscreen().catch(() => {});
     }
@@ -492,6 +501,7 @@
   }
 
   async function applyStepVisual(step) {
+    if (!step) return;
     appState.activeLine = step.ok ? step.line : null;
     appState.errorLine = step.ok ? null : step.line;
     renderEditorOverlay();
@@ -646,29 +656,89 @@
     el.gameManualBtn.setAttribute('aria-pressed', String(next));
     el.manualBar.hidden = !next;
     appState.manualKeys = { up: false, down: false, left: false, right: false };
+    blurActiveButton();
     if (next) {
-      setOutcome('is-idle', 'Teleoperación física activa', 'Conduce con W/A/S/D o flechas. Usa Espacio para recoger/entregar con la garra.');
+      setOutcome('is-idle', 'Teleoperación física activa', 'Conduce con W/A/S/D o flechas. Usa Espacio para accionar la garra.');
+    }
+  }
+
+  async function runManualClawStep(fn, titleOverride, bannerType) {
+    if (appState.manualClawBusy || appState.isRunning) return;
+    appState.manualClawBusy = true;
+
+    const st = appState.simState;
+    const sc = appState.scenario;
+    const speedVal = Number(el.speedSelect.value) || 1;
+    let nextModule = st.moduleState;
+    let nextClaw = st.clawState;
+    let ok = true;
+    let reason = '';
+
+    if (fn === 'recoger') {
+      nextModule = 'a bordo';
+      nextClaw = 'sujetando';
+      reason = `Garra sujeta el módulo en (${st.row}, ${st.col}). Estado: a bordo.`;
+    } else if (fn === 'entregar') {
+      nextModule = 'entregado';
+      nextClaw = 'abierta';
+      st.missionStatus = 'completada';
+      reason = `Módulo entregado en (${st.row}, ${st.col}). Misión completada.`;
+    } else if (fn === 'abrir_garra') {
+      nextClaw = 'abierta';
+      reason = 'Pinzas de la garra abiertas.';
+    } else if (fn === 'cerrar_garra') {
+      nextClaw = st.moduleState === 'a bordo' ? 'sujetando' : 'cerrada';
+      reason = st.moduleState === 'a bordo' ? 'La garra ya sujeta el módulo.' : 'Pinzas de la garra cerradas.';
+    }
+
+    const step = {
+      line: 0,
+      command: `${fn}()`,
+      fn,
+      arg: null,
+      headingAfter: st.heading,
+      ok,
+      reason,
+      fromPos: [st.row, st.col],
+      toPos: [st.row, st.col],
+      energyAfter: st.energy,
+      moduleAfter: nextModule,
+      clawAfter: nextClaw,
+      collision: null
+    };
+
+    try {
+      await physics.animateStep(step, speedVal, reducedMotionQuery.matches);
+      st.moduleState = nextModule;
+      st.clawState = nextClaw;
+      st.log.push(step);
+      updateTelemetry();
+      renderLogTable();
+      renderTextMap();
+      setOutcome(bannerType || 'is-idle', titleOverride || 'Garra', reason);
+    } finally {
+      appState.manualClawBusy = false;
     }
   }
 
   async function manualClawAction() {
-    if (!appState.manualMode || appState.isRunning) return;
+    if (!appState.manualMode || appState.isRunning || appState.manualClawBusy) return;
     const st = appState.simState;
     const sc = appState.scenario;
 
     if (st.moduleState === 'disponible' && st.row === sc.modulePos[0] && st.col === sc.modulePos[1]) {
-      const res = Core.executeAction(st, sc, { line: 0, fn: 'recoger' });
-      await applyStepVisual(res.stepRecord);
-      setOutcome('is-idle', 'Módulo recogido manualmente', res.stepRecord.reason);
+      await runManualClawStep('recoger', 'Módulo recogido', 'is-idle');
     } else if (st.moduleState === 'a bordo' && st.row === sc.deliveryPos[0] && st.col === sc.deliveryPos[1]) {
-      const res = Core.executeAction(st, sc, { line: 0, fn: 'entregar' });
-      await applyStepVisual(res.stepRecord);
-      setOutcome('is-success', 'Misión completada manualmente', res.stepRecord.reason);
+      await runManualClawStep('entregar', 'Misión completada manualmente', 'is-success');
+    } else if (st.moduleState === 'a bordo') {
+      setOutcome(
+        'is-incomplete',
+        'Módulo a bordo',
+        `Lleva el módulo hasta la zona de ensamblaje (${sc.deliveryPos[0]}, ${sc.deliveryPos[1]}) para soltarlo.`
+      );
     } else {
       const fn = st.clawState === 'cerrada' ? 'abrir_garra' : 'cerrar_garra';
-      const res = Core.executeAction(st, sc, { line: 0, fn });
-      await applyStepVisual(res.stepRecord);
-      setOutcome('is-idle', 'Acción de garra', res.stepRecord.reason);
+      await runManualClawStep(fn, 'Acción de garra', 'is-idle');
     }
   }
 
@@ -720,18 +790,18 @@
     resetSimulation(true);
   }
 
-  // Event Wiring
+  // Event Wiring (blur buttons after click so Spacebar never activates focused toolbar buttons)
   el.scenarioTabs.forEach((btn) => {
-    btn.addEventListener('click', () => selectScenario(btn.dataset.scenario));
+    btn.addEventListener('click', () => { selectScenario(btn.dataset.scenario); btn.blur(); });
   });
-  el.gameScenarioSelect.addEventListener('change', (e) => selectScenario(e.target.value));
-  el.modeOficialBtn.addEventListener('click', () => setMode('oficial'));
-  el.modeLabBtn.addEventListener('click', () => setMode('laboratorio'));
-  el.gameModeBtn.addEventListener('click', () => setMode(appState.mode === 'laboratorio' ? 'oficial' : 'laboratorio'));
+  el.gameScenarioSelect.addEventListener('change', (e) => { selectScenario(e.target.value); e.target.blur(); });
+  el.modeOficialBtn.addEventListener('click', () => { setMode('oficial'); el.modeOficialBtn.blur(); });
+  el.modeLabBtn.addEventListener('click', () => { setMode('laboratorio'); el.modeLabBtn.blur(); });
+  el.gameModeBtn.addEventListener('click', () => { setMode(appState.mode === 'laboratorio' ? 'oficial' : 'laboratorio'); el.gameModeBtn.blur(); });
 
   el.fullscreenBtn.addEventListener('click', enterGameMode);
   el.exitFullscreenBtn.addEventListener('click', exitGameMode);
-  el.gameCodeBtn.addEventListener('click', () => setCodeDrawerOpen(!appState.drawerOpen));
+  el.gameCodeBtn.addEventListener('click', () => { setCodeDrawerOpen(!appState.drawerOpen); el.gameCodeBtn.blur(); });
   el.closeDrawerBtn.addEventListener('click', () => setCodeDrawerOpen(false));
   document.addEventListener('fullscreenchange', () => {
     if (!document.fullscreenElement && appState.gameMode) {
@@ -741,12 +811,12 @@
     }
   });
 
-  el.loadPresetBtn.addEventListener('click', () => loadPresetById(el.presetSelect.value));
-  el.runBtn.addEventListener('click', () => runMission(false));
-  el.stepBtn.addEventListener('click', () => runMission(true));
+  el.loadPresetBtn.addEventListener('click', () => { loadPresetById(el.presetSelect.value); el.loadPresetBtn.blur(); });
+  el.runBtn.addEventListener('click', () => { runMission(false); el.runBtn.blur(); });
+  el.stepBtn.addEventListener('click', () => { runMission(true); el.stepBtn.blur(); });
   el.resetBtn.addEventListener('click', () => resetSimulation(true));
-  el.gameRunBtn.addEventListener('click', () => runMission(false));
-  el.gameStepBtn.addEventListener('click', () => runMission(true));
+  el.gameRunBtn.addEventListener('click', () => { runMission(false); el.gameRunBtn.blur(); });
+  el.gameStepBtn.addEventListener('click', () => { runMission(true); el.gameStepBtn.blur(); });
   el.gameResetBtn.addEventListener('click', () => resetSimulation(true));
 
   el.apiToggleBtn.addEventListener('click', () => {
@@ -806,12 +876,20 @@
 
   el.manualToggleBtn.addEventListener('click', () => toggleManualMode());
   el.gameManualBtn.addEventListener('click', () => toggleManualMode());
-  el.manualGrabBtn.addEventListener('click', manualClawAction);
+  el.manualGrabBtn.addEventListener('click', () => { manualClawAction(); el.manualGrabBtn.blur(); });
   el.manualClawToggle.addEventListener('click', async () => {
-    if (!appState.manualMode || appState.isRunning) return;
+    el.manualClawToggle.blur();
+    if (!appState.manualMode || appState.isRunning || appState.manualClawBusy) return;
+    if (appState.simState.moduleState === 'a bordo') {
+      setOutcome(
+        'is-incomplete',
+        'Módulo a bordo',
+        `Lleva el módulo hasta (${appState.scenario.deliveryPos[0]}, ${appState.scenario.deliveryPos[1]}) para soltarlo.`
+      );
+      return;
+    }
     const fn = appState.simState.clawState === 'cerrada' ? 'abrir_garra' : 'cerrar_garra';
-    const res = Core.executeAction(appState.simState, appState.scenario, { line: 0, fn });
-    await applyStepVisual(res.stepRecord);
+    await runManualClawStep(fn, 'Acción de garra', 'is-idle');
   });
 
   document.querySelectorAll('.pad-btn').forEach((btn) => {
@@ -819,12 +897,13 @@
     const down = () => { appState.manualKeys[key] = true; btn.classList.add('is-down'); };
     const up = () => { appState.manualKeys[key] = false; btn.classList.remove('is-down'); };
     btn.addEventListener('mousedown', down);
-    btn.addEventListener('mouseup', up);
+    btn.addEventListener('mouseup', () => { up(); btn.blur(); });
     btn.addEventListener('mouseleave', up);
     btn.addEventListener('touchstart', (e) => { e.preventDefault(); down(); });
     btn.addEventListener('touchend', up);
   });
 
+  // Capture-phase keyboard handlers so Spacebar in Manual Mode NEVER triggers focused buttons
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && appState.gameMode && document.activeElement !== el.codeEditor) {
       exitGameMode();
@@ -836,17 +915,28 @@
     if (k === 's' || e.key === 'ArrowDown') { e.preventDefault(); appState.manualKeys.down = true; }
     if (k === 'a' || e.key === 'ArrowLeft') { e.preventDefault(); appState.manualKeys.left = true; }
     if (k === 'd' || e.key === 'ArrowRight') { e.preventDefault(); appState.manualKeys.right = true; }
-    if (e.code === 'Space') { e.preventDefault(); manualClawAction(); }
-  });
+    if (e.code === 'Space') {
+      e.preventDefault();
+      e.stopPropagation();
+      blurActiveButton();
+      if (!e.repeat) {
+        manualClawAction();
+      }
+    }
+  }, { capture: true });
 
   window.addEventListener('keyup', (e) => {
-    if (!appState.manualMode) return;
+    if (!appState.manualMode || document.activeElement === el.codeEditor) return;
     const k = e.key.toLowerCase();
     if (k === 'w' || e.key === 'ArrowUp') appState.manualKeys.up = false;
     if (k === 's' || e.key === 'ArrowDown') appState.manualKeys.down = false;
     if (k === 'a' || e.key === 'ArrowLeft') appState.manualKeys.left = false;
     if (k === 'd' || e.key === 'ArrowRight') appState.manualKeys.right = false;
-  });
+    if (e.code === 'Space') {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, { capture: true });
 
   el.canvas.addEventListener('click', handleCanvasClick);
   el.canvas.addEventListener('mousemove', (e) => {
@@ -865,10 +955,11 @@
       document.querySelectorAll('.tool-btn').forEach((b) => b.classList.remove('is-active'));
       btn.classList.add('is-active');
       appState.editTool = btn.dataset.tool;
+      btn.blur();
     });
   });
 
-  el.randomMapBtn.addEventListener('click', randomizeCustomScenario);
+  el.randomMapBtn.addEventListener('click', () => { randomizeCustomScenario(); el.randomMapBtn.blur(); });
   el.customEnergyInput.addEventListener('change', (e) => {
     const val = Math.max(1, Math.min(40, Number(e.target.value) || 10));
     e.target.value = val;
@@ -878,7 +969,6 @@
 
   window.addEventListener('resize', () => renderer.resize());
 
-  // Initialize Pyodide silently in background
   pythonEngine.init();
   updateApiReference();
   renderSuiteList();

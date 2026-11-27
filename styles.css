@@ -55,6 +55,25 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+}
+
+.ui-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.ui-icon-sm {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
 /* Top Header Bar */
 .topbar {
   height: 50px;
