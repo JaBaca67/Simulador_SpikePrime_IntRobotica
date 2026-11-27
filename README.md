@@ -1,44 +1,115 @@
-# Challenge #4 · Simulador Orbital de Transporte de Componentes Espaciales
+# ORBITAL STUDIO · Simulador SPIKE Prime & Challenge #4
 
-Simulador web interactivo en **HTML, CSS y JavaScript** con ejecución real de **Python 3 en el navegador (Pyodide)**, motor de **físicas 2D**, **garra mecánica articulada**, múltiples **escenarios con obstáculos** y soporte para los dos modos de trabajo:
-
-1. **Python 3 Real (`spike_orbital`)**: Modo principal por defecto que ejecuta Python 3 nativo en el navegador mediante **Pyodide**, con un módulo importable real (`from spike_orbital import Rover, Garra, Sensores`), programación orientada a objetos (`rover.avanzar()`, `rover.girar_derecha()`, `rover.garra.recoger()`, `rover.sensores.mapa()`), algoritmos como búsqueda BFS, control manual con físicas 2D (`WASD` + `Espacio`) y funciones directas compatibles.
-2. **Rúbrica Challenge #4 (`ast.parse`)**: Valida el programa completo mediante `ast.parse(codigo)` en Python antes de mover el robot. Acepta únicamente llamadas directas a `mover("norte"|"sur"|"este"|"oeste")`, `recoger()` y `entregar()`. Si existe un error sintáctico o semántico en la fase de validación, informa la línea exacta y conserva el estado inicial intacto (sin usar `exec` ni `eval`). Incluye una pestaña de **Pruebas Challenge #4** para ejecutar automáticamente los 7 casos de la rúbrica.
+Simulador web interactivo de robótica móvil en **HTML, CSS y JavaScript** con ejecución real de **Python 3 en el navegador (Pyodide)**, **físicas 2D**, **garra mecánica articulada** y soporte completo para las APIs de **LEGO Education SPIKE Prime** y la evaluación del **Challenge #4**.
 
 ---
 
-## Estructura del proyecto
+## 1. Requisitos previos
 
-- [`index.html`](index.html): Punto de entrada principal de la aplicación web.
-- [`styles.css`](styles.css): Tema **Consola orbital oscura**, responsivo y accesible.
-- [`js/scenarios.js`](js/scenarios.js): Escenarios (Oficial 5×5, Corredor de Escombros 6×6, Estación Modular 7×7, Personalizado editable) y los casos oficiales de prueba.
-- [`js/simulator-core.js`](js/simulator-core.js): Máquina de estados determinista del robot, energía, colisiones, recogida y entrega.
-- [`js/python-engine.js`](js/python-engine.js): Integración con **Pyodide (Python 3)** para `ast.parse()` en Modo Oficial y ejecución nativa en Modo Laboratorio, más respaldo AST offline en JavaScript.
-- [`js/physics.js`](js/physics.js): Simulación de físicas 2D (velocidad, aceleración, masa variable al transportar el módulo, rebote elástico al colisionar y resorte-amortiguador para las pinzas de la garra).
-- [`js/renderer.js`](js/renderer.js): Renderizado en Canvas 2D con coordenadas `(fila, columna)`, estela recorrida, mamparos de obstáculos, plataforma de ensamblaje, módulo y garra articulada.
-- [`js/app.js`](js/app.js): Controlador de interfaz, editor sincronizado con resaltado de línea activa/error y registro de acciones.
-- [`tests/verify_simulator.mjs`](tests/verify_simulator.mjs): Suite automatizada que verifica los 6 casos oficiales, reglas AST y ejemplos de laboratorio contra Python 3.
+Para ejecutar el simulador de forma autónoma en tu computadora solo necesitas:
+
+- Un navegador web moderno (Chrome, Edge, Firefox o Safari).
+- **Conexión a internet** (necesaria para que el navegador cargue **Pyodide / Python 3** al abrir la página).
+- **Python 3** instalado (opcional, para iniciar un servidor web local en 1 comando).
+- **Node.js** (opcional, únicamente si deseas correr las pruebas automáticas desde la terminal).
 
 ---
 
-## Instrucciones de uso
+## 2. Cómo ejecutarlo paso a paso (muy sencillo)
 
-1. **Abrir el simulador**:
-   - **Opción recomendada (servidor local)**: en la carpeta del proyecto ejecuta:
-     ```bash
-     python -m http.server 8080
-     ```
-     y abre `http://localhost:8080` en el navegador (con internet para descargar Pyodide).
-   - **Opción directa**: también puedes abrir `index.html` directamente con doble clic en el navegador; todos los scripts locales se cargan sin módulos ES ni `fetch` locales.
-2. **Ingresar y ejecutar código**:
-   - Escribe instrucciones Python en el editor derecho o selecciona uno de los casos en el menú desplegable y presiona **Cargar**.
-   - Presiona **▶ Ejecutar misión** (o `Ctrl + Enter`), o usa **⏭ Paso a paso** para avanzar instrucción por instrucción.
-3. **Repetir o cambiar escenario**:
-   - Presiona **↺ Reiniciar** para volver al estado inicial, o cambia de escenario en la barra superior. En **Personalizado 5×5**, haz clic en las celdas para editar obstáculos, inicio, módulo y entrega.
+### Opción A · Con servidor local (Recomendado)
+
+1. **Descarga o clona el repositorio:**
+   ```bash
+   git clone https://github.com/JaBaca67/Simulador_SpikePrime_IntRobotica.git
+   cd Simulador_SpikePrime_IntRobotica
+   ```
+2. **Abre una terminal en la carpeta del proyecto e inicia el servidor web:**
+   ```bash
+   python -m http.server 8080
+   ```
+   > Si en Windows el comando `python` no funciona, prueba con `py -m http.server 8080`.
+3. **Abre tu navegador** y entra a esta dirección:
+   ```text
+   http://localhost:8080
+   ```
+4. **Espera 2 a 4 segundos** la primera vez para que se descargue Python 3 en el navegador y presiona **Ejecutar**.
+
+### Opción B · Abriendo el archivo directamente (Sin terminal)
+
+1. Abre la carpeta del proyecto en tu explorador de archivos.
+2. Haz doble clic en el archivo **`index.html`**.
+3. Se abrirá automáticamente en tu navegador predeterminado y podrás empezar a usarlo al instante.
+
+> **Nota sin internet:** Si abres el simulador sin conexión a internet, el modo **Rúbrica AST** sigue funcionando mediante el respaldo local en JavaScript, aunque el modo **Python 3 Real** requiere red para cargar Pyodide.
 
 ---
 
-## Evidencia de los seis casos oficiales (+ comprobación adicional)
+## 3. Cómo usar el simulador
+
+### Paso 1 · Elige un escenario (barra superior)
+- **Oficial 5×5:** Escenario de la rúbrica oficial (inicio en `(1, 1)`, módulo en `(1, 3)`, obstáculos en `(2, 3)` y `(4, 2)`, entrega en `(3, 4)` y `8` unidades de energía).
+- **Escombros 6×6:** Pista con más obstáculos para probar el sensor ultrasónico (`DistanceSensor`).
+- **Modular 7×7:** Escenario amplio para rutinas con giroscopio y sensor de color.
+- **Personalizado:** Haz clic en las celdas del tablero para agregar o quitar obstáculos, cambiar inicio, módulo, entrega, energía o generar un mapa **Aleatorio**.
+
+### Paso 2 · Elige el modo de Python (arriba a la derecha)
+- **Python 3 Real (por defecto):** Entorno libre con código Python real de un Hub **SPIKE Prime**:
+  - **API Clásica:** `from spike import PrimeHub, MotorPair, Motor, DistanceSensor, ColorSensor`
+  - **API SPIKE App 3 (`async`):** `from hub import port, light_matrix, motion_sensor` + `import motor, motor_pair, distance_sensor, runloop`
+  - Puedes usar variables, `for`, `while`, `if`, `def`, `print()` y botones de **Ayudas SPIKE** (`Plantilla básica`, `+ motores.move()`, `+ girar 90°`, `+ garra (Motor C)`, `+ while sonar`).
+- **Rúbrica AST:** Validador estricto con `ast.parse()` de Python antes de mover el robot. Acepta únicamente `mover("norte"|"sur"|"este"|"oeste")`, `recoger()` y `entregar()`.
+
+### Paso 3 · Escribe o carga un programa y ejecútalo
+1. Al abrir el simulador aparece **`SPIKE 0. Plantilla básica (Hub real)`**, lista para escribir tu código o probar tu primer movimiento.
+2. También puedes elegir cualquiera de los ejemplos (`SPIKE 1` a `SPIKE 4`) o los casos oficiales en el menú desplegable de la derecha y pulsar **Cargar**.
+3. Presiona **Ejecutar** (o `Ctrl + Enter`) para ver la simulación física completa, o **Paso** para avanzar instrucción por instrucción.
+4. Usa **Reiniciar** para volver al estado inicial antes de otra prueba.
+
+### Paso 4 · Modo Pantalla Completa (Videojuego) y Control Manual
+- **Pantalla Completa:** Pulsa **Pantalla Completa** (arriba a la derecha) para ampliar el tablero al máximo. Desde la barra flotante superior puedes cambiar de mapa, cambiar de modo, ejecutar/pausar, activar **WASD** o abrir el editor flotante con **Código** (`Esc` o **Salir** para volver).
+- **Control Manual (WASD):** Pulsa **Control Manual (WASD)** debajo del tablero para conducir el rover manualmente con físicas 2D usando `W` / `A` / `S` / `D` (o flechas) y presiona **`Espacio`** para abrir/cerrar la garra, recoger el módulo y entregarlo en la zona de ensamblaje.
+
+---
+
+## 4. Cómo probar automáticamente los 7 casos oficiales + SPIKE Prime
+
+Si quieres verificar por tu cuenta que toda la lógica matemática, física y de rúbrica funciona correctamente:
+
+### Desde la propia interfaz web (sin consola)
+1. Abre la pestaña **Pruebas Challenge #4** en la parte inferior derecha.
+2. Haz clic en **Ejecutar los 7 casos**.
+3. El simulador evaluará los 6 casos oficiales + el caso de misión incompleta con `ast.parse()` real y mostrará **PASS** en verde para cada uno.
+
+### Desde la terminal (suite automatizada)
+Asegúrate de tener **Python 3** y **Node.js** instalados y ejecuta en la carpeta del proyecto:
+
+```bash
+node tests/verify_simulator.mjs
+```
+
+Esta prueba verifica automáticamente:
+- Los **6 casos oficiales** y el caso adicional de **Misión incompleta** con `ast.parse()` real.
+- Reglas estrictas de rechazo (argumentos con nombre, dirección inválida, bucles en Modo Rúbrica, error de sintaxis).
+- Los **5 programas reales de SPIKE Prime** (`SPIKE 0` a `SPIKE 4`) con `MotorPair`, `Motor('C')`, `DistanceSensor`, `ColorSensor`, `PrimeHub` y `runloop`.
+
+---
+
+## 5. Estructura del proyecto
+
+- [`index.html`](index.html): Punto de entrada principal y estructura de la interfaz.
+- [`styles.css`](styles.css): Estilos del tema orbital oscuro, editor de código y modo pantalla completa.
+- [`js/scenarios.js`](js/scenarios.js): Mapas predefinidos, plantillas SPIKE Prime y los 7 casos de prueba oficiales.
+- [`js/simulator-core.js`](js/simulator-core.js): Máquina de estados determinista, reglas de energía, colisiones y evaluación.
+- [`js/python-engine.js`](js/python-engine.js): Integración con **Pyodide (Python 3)**, módulos simulados reales de SPIKE Prime (`spike`, `hub`, `motor`, `motor_pair`, `distance_sensor`, `color_sensor`, `runloop`) y validador `ast.parse()`.
+- [`js/physics.js`](js/physics.js): Motor de físicas 2D, cinemática diferencial, detección de colisiones y actuador de la garra.
+- [`js/renderer.js`](js/renderer.js): Renderizado en Canvas 2D del tablero, rover, obstáculos, módulo y pinzas articuladas.
+- [`js/app.js`](js/app.js): Controlador de interfaz, resaltado de sintaxis Python, teleoperación WASD y pantalla completa.
+- [`tests/verify_simulator.mjs`](tests/verify_simulator.mjs): Suite de verificación automatizada en Node + Python 3.
+
+---
+
+## 6. Evidencia de los casos oficiales (Challenge #4)
 
 | Caso | Código ingresado | Resultado esperado | Resultado observado |
 |---|---|---|---|
